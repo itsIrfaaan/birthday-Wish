@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Make a Wish</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+  :root{color-scheme:dark;--gold1:#f6e3a1;--gold2:#c9a24a;--gold3:#8a6a25;--ink:#05060d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  html,body{height:100%;margin:0;background:var(--ink);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+  .serif{font-family:'Cormorant Garamond',Georgia,serif}
+  .cin{font-family:'Cinzel','Times New Roman',serif}
+  .gold{background:linear-gradient(180deg,var(--gold1) 10%,var(--gold2) 55%,var(--gold3) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+  .fade{opacity:0;transition:opacity 1.2s ease}
+  .fade.on{opacity:1}
+  @keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+  .pulse{animation:pulse 2.2s ease-in-out infinite}
+  @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+</style>
+</head>
+<body class="text-white">
+<canvas id="c" class="fixed inset-0"></canvas>
+
+<div id="ui" class="fixed inset-0 flex flex-col items-center text-center pointer-events-none px-6">
+  <!-- intro -->
+  <div id="intro" class="fade on absolute inset-0 flex flex-col items-center justify-center gap-5">
+    <h1 class="cin gold font-bold tracking-[.18em] text-4xl sm:text-6xl">MAKE A WISH</h1>
+    <p class="serif italic text-xl sm:text-2xl text-blue-100/80">an interactive birthday surprise</p>
+    <p id="start" class="serif italic text-lg text-blue-100/70 mt-10 pulse">Press ENTER or tap to begin</p>
+  </div>
+  <!-- top line -->
+  <div id="top" class="fade absolute top-[9%] w-full px-6">
+    <div id="topA" class="serif italic text-2xl sm:text-3xl text-white/90 leading-snug"></div>
+  </div>
+  <!-- wish made -->
+  <div id="made" class="fade absolute top-[7%] w-full px-6">
+    <h2 class="cin gold font-bold tracking-[.12em] text-4xl sm:text-6xl">WISH MADE.</h2>
+    <p class="serif italic text-xl sm:text-2xl text-white/90 mt-3">Now let the beautiful things begin.</p>
+  </div>
+  <!-- final -->
+  <div id="final" class="fade absolute bottom-[12%] w-full px-4">
+    <h2 class="cin gold font-bold tracking-[.1em] leading-[1.05] text-[clamp(2.6rem,12vw,5.5rem)]">HAPPY<br>BIRTHDAY!</h2>
+    <p id="who" class="cin gold text-2xl sm:text-3xl tracking-[.2em] mt-2"></p>
+    <p id="msg" class="serif italic text-xl sm:text-2xl text-white/90 mt-3"></p>
+  </div>
+  <!-- hold hint -->
+  <div id="holdUi" class="fade absolute bottom-[14%] w-full flex flex-col items-center gap-3 px-6">
+    <p id="holdTxt" class="serif italic text-lg sm:text-xl text-white/60"></p>
+    <div class="w-48 h-px bg-white/15 relative"><div id="bar" class="absolute left-0 top-0 h-px bg-amber-300 shadow-[0_0_10px_#fbbf24]" style="width:0%"></div></div>
+  </div>
+</div>
+
+<script>
+/* ===== EDIT ME ===== */
+const NAME = "";   // e.g. "Rafi"  (leave empty to hide)
+const MESSAGE = "May every little wish find its way to you.";
+/* =================== */
+
+const $ = id => document.getElementById(id);
+const C = $('c'), g = C.getContext('2d');
+let W, H, D, R, PY;
+function size(){
+  D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  C.width = W * D; C.height = H * D; C.style.width = W + 'px'; C.style.height = H + 'px';
+  g.setTransform(D, 0, 0, D, 0, 0);
+  R = Math.min(W * .4, H * .24, 210); PY = H * .6;
+}
+addEventListener('resize', size); size();
+
+let st, rise, lit, flame, hold, holding, flash, fin, T = 0, last = 0, timers = [], fwT, spot;
+const stars = Array.from({length: 110}, () => ({x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .3, p: Math.random() * 6}));
+let confetti = [], sparks = [];
+const later = (f, ms) => timers.push(setTimeout(f, ms));
+const on = (id, v = true) => $(id).classList.toggle('on', v);
+const ease = t => 1 - Math.pow(1 - t, 3);
+
+function reset(){
+  timers.forEach(clearTimeout); timers = [];
+  st = 'intro'; rise = 0; lit = 0; flame = 0; hold = 0; holding = false; flash = 0; fin = 0; fwT = 0; spot = 0;
+  confetti = []; sparks = [];
+  ['top','made','final','holdUi'].forEach(i => on(i, false));
+  on('intro', true); $('bar').style.width = '0%';
+  $('who').textContent = NAME ? NAME.toUpperCase() : '';
+  $('msg').textContent = MESSAGE;
+}
+
+function begin(){
+  if (st !== 'intro') return;
+  st = 'cake'; on('intro', false);
+  later(() => { $('topA').textContent = 'Someone special is celebrating today…'; on('top'); }, 900);
+  later(lightCandles, 4200);
+  later(() => on('top', false), 7600);
+  later(() => { $('topA').innerHTML = 'Before we celebrate…<br>Close your eyes and make a wish.'; on('top'); }, 8800);
+  later(() => on('top', false), 12500);
+  later(() => {
+    st = 'hold';
+    $('holdTxt').textContent = 'Press and hold SPACE (or touch the screen) to make your wish.';
+    on('holdUi');
+  }, 13000);
+}
+function lightCandles(){
+  for (let i = 1; i <= 8; i++) later(() => { lit = i; flame = 1; }, i * 260);
+}
+function burst(){
+  st = 'burst'; holding = false; flash = 1; lit = 0; on('holdUi', false);
+  later(() => on('made'), 500);
+  later(() => on('made', false), 3600);
+  later(() => {
+    st = 'final'; on('final'); fin = 0;
+    spawnConfetti(180);
+  }, 4200);
+}
+
+/* ---------- input ---------- */
+function down(){ if (st === 'intro') begin(); else if (st === 'hold') { holding = true; $('holdTxt').textContent = 'Keep holding…'; } }
+function up(){ holding = false; if (st === 'hold') $('holdTxt').textContent = 'Press and hold SPACE (or touch the screen) to make your wish.'; }
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Enter') begin();
+  else if (e.code === 'Space') { e.preventDefault(); down(); }
+});
+addEventListener('keyup', e => { if (e.code === 'Space') up(); });
+addEventListener('pointerdown', e => { if (e.target.closest('#keys')) return; down(); });
+addEventListener('pointerup', up);
+addEventListener('pointercancel', up);
+
+/* ---------- particles ---------- */
+const CONF = ['#f6e3a1','#d4af5a','#ffffff','#e8e4d4','#a9b4d6','#c9a24a'];
+function spawnConfetti(n){
+  for (let i = 0; i < n; i++) confetti.push(newConf(Math.random() * H * -1));
+}
+function newConf(y){
+  return {x: Math.random() * W, y, vy: 50 + Math.random() * 90, w: 4 + Math.random() * 6, h: 7 + Math.random() * 8,
+    rot: Math.random() * 6, vr: (Math.random() - .5) * 8, sw: Math.random() * 6, col: CONF[Math.random() * CONF.length | 0]};
+}
+function firework(){
+  const cx = W * (.15 + Math.random() * .7), cy = H * (.1 + Math.random() * .35);
+  const ring = Math.random() < .3, n = ring ? 60 : 80, col = Math.random() < .5 ? '#f6e3a1' : '#ffffff';
+  for (let i = 0; i < n; i++){
+    const a = ring ? i / n * 6.283 : Math.random() * 6.283, s = ring ? 90 : 30 + Math.random() * 120;
+    sparks.push({x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, dec: .5 + Math.random() * .5, col});
+  }
+}
+
+/* ---------- drawing ---------- */
+function ell(cx, cy, rx, ry){ g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 6.2832); }
+function tier(cx, yb, rx, ry, h, c1, c2, c3){
+  const gr = g.createLinearGradient(cx - rx, 0, cx + rx, 0);
+  gr.addColorStop(0, c1); gr.addColorStop(.35, c2); gr.addColorStop(1, c3);
+  g.fillStyle = gr; ell(cx, yb, rx, ry); g.fill();
+  g.fillRect(cx - rx, yb - h, rx * 2, h);
+  g.fillStyle = c2; ell(cx, yb - h, rx, ry); g.fill();
+}
+function band(cx, y1, y2, rx, ry, col){
+  g.fillStyle = col; g.beginPath();
+  g.moveTo(cx - rx, y1); g.ellipse(cx, y1, rx, ry, 0, Math.PI, 0, true);
+  g.lineTo(cx + rx, y2); g.ellipse(cx, y2, rx, ry, 0, 0, Math.PI, false); g.closePath(); g.fill();
+  g.fillStyle = '#e9d089';
+  for (let a = .1; a < Math.PI; a += .16){
+    g.beginPath(); g.arc(cx + rx * Math.cos(a), (y1 + y2) / 2 + ry * Math.sin(a), R * .008 + .6, 0, 6.2832); g.fill();
+  }
+}
+function cake(){
+  const off = (1 - ease(Math.min(rise, 1))) * H * .7, cx = W / 2, py = PY + off;
+  // reflection + plate
+  g.fillStyle = 'rgba(201,162,74,.10)'; ell(cx, py + R * .3, R * .95, R * .07); g.fill();
+  const pg = g.createLinearGradient(cx - R, 0, cx + R, 0);
+  pg.addColorStop(0, '#8a6a25'); pg.addColorStop(.4, '#f0d58a'); pg.addColorStop(1, '#a37f2e');
+  g.fillStyle = pg; ell(cx, py + R * .1, R, R * .2); g.fill();
+  g.fillStyle = '#d9b865'; ell(cx, py + R * .05, R * .93, R * .17); g.fill();
+  // bottom tier
+  const bh = R * .34, yb = py;
+  tier(cx, yb, R * .82, R * .16, bh, '#a9a79c', '#f4f1e6', '#c5c2b4');
+  band(cx, yb - bh * .42, yb - bh * .08, R * .82, R * .16, '#0e1a4a');
+  // top tier
+  const th = R * .3, yb2 = yb - bh;
+  tier(cx, yb2, R * .52, R * .1, th, '#a9a79c', '#f8f5ea', '#c5c2b4');
+  // sprinkles
+  g.fillStyle = 'rgba(214,180,90,.8)';
+  for (let i = 0; i < 40; i++){ const a = i * 2.4, rr = (i % 7) / 7;
+    g.fillRect(cx + Math.cos(a) * R * .46 * rr, yb2 - th + Math.sin(a) * R * .08 * rr, 2, 2); }
+  // candles
+  const ty = yb2 - th, cs = [];
+  for (let i = 0; i < 8; i++){ const a = i / 8 * 6.2832 + .3; cs.push({i, x: cx + Math.cos(a) * R * .34, y: ty + Math.sin(a) * R * .06}); }
+  cs.sort((a, b) => a.y - b.y);
+  cs.forEach(c => {
+    const ch = R * .24, w = Math.max(4, R * .03);
+    g.fillStyle = c.i % 2 ? '#e8c96d' : '#1b2a66'; g.fillRect(c.x - w / 2, c.y - ch, w, ch);
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(c.x - w / 2, c.y - ch, w * .3, ch);
+    if (lit > c.i && flame > 0){
+      const fl = 1 + Math.sin(T * 14 + c.i * 2) * .12, fy = c.y - ch - R * .05;
+      const gl = g.createRadialGradient(c.x, fy, 0, c.x, fy, R * .32);
+      gl.addColorStop(0, `rgba(255,190,80,${.55 * flame})`); gl.addColorStop(1, 'rgba(255,160,40,0)');
+      g.fillStyle = gl; g.fillRect(c.x - R * .35, fy - R * .35, R * .7, R * .7);
+      g.fillStyle = `rgba(255,220,120,${flame})`;
+      g.beginPath(); g.ellipse(c.x, fy, w * .75, R * .06 * fl, 0, 0, 6.2832); g.fill();
+      g.fillStyle = `rgba(255,255,230,${flame})`;
+      g.beginPath(); g.ellipse(c.x, fy + R * .015, w * .3, R * .03, 0, 0, 6.2832); g.fill();
+    }
+  });
+  // dim cake while waiting for the wish
+  if (st === 'hold' || (st === 'cake' && lit >= 8)){
+    g.fillStyle = `rgba(4,5,12,${.35 * (1 - hold)})`; g.fillRect(cx - R, py - R * 1.2, R * 2, R * 1.5);
+  }
+}
+function bg(){
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#04050b'; g.fillRect(0, 0, W, H);
+  const blue = st === 'intro' ? 1 : Math.max(0, 1 - T0 / 3);
+  if (blue > 0){ const r = g.createRadialGradient(W / 2, H * .5, 0, W / 2, H * .5, Math.max(W, H) * .6);
+    r.addColorStop(0, `rgba(20,45,140,${.75 * blue})`); r.addColorStop(1, 'rgba(4,5,11,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H); }
+  if (st === 'final' || st === 'burst'){
+    const a = st === 'final' ? Math.min(fin / 2, 1) : 0;
+    const r = g.createLinearGradient(0, 0, 0, H); r.addColorStop(0, `rgba(30,28,70,${.7 * a})`); r.addColorStop(1, `rgba(10,12,40,${.5 * a})`);
+    g.fillStyle = r; g.fillRect(0, 0, W, H);
+  }
+  const wa = hold * .5; if (wa > 0){ const r = g.createRadialGradient(W / 2, PY - R * .4, 0, W / 2, PY - R * .4, R * 2.2);
+    r.addColorStop(0, `rgba(255,190,90,${wa})`); r.addColorStop(1, 'rgba(255,160,60,0)'); g.fillStyle = r; g.fillRect(0, 0, W, H); }
+  stars.forEach(s => { g.fillStyle = `rgba(255,255,255,${.25 + .35 * Math.sin(T * 1.5 + s.p)})`; g.fillRect(s.x * W, s.y * H, s.r, s.r); });
+}
+function spotlight(){
+  if (spot <= 0) return;
+  const top = W / 2, bw = R * 1.4;
+  const gr = g.createLinearGradient(0, 0, 0, PY);
+  gr.addColorStop(0, `rgba(190,185,255,${.38 * spot})`); gr.addColorStop(1, `rgba(190,185,255,${.04 * spot})`);
+  g.fillStyle = gr; g.beginPath(); g.moveTo(top - 22, 0); g.lineTo(top + 22, 0); g.lineTo(top + bw, PY); g.lineTo(top - bw, PY); g.closePath(); g.fill();
+}
+let T0 = 0;
+function draw(){
+  bg(); spotlight();
+  if (rise > 0) cake();
+  confetti.forEach(c => { g.save(); g.translate(c.x, c.y); g.rotate(c.rot); g.scale(1, Math.abs(Math.cos(c.rot * 1.3)) * .8 + .2);
+    g.fillStyle = c.col; g.fillRect(-c.w / 2, -c.h / 2, c.w, c.h); g.restore(); });
+  g.globalCompositeOperation = 'lighter';
+  sparks.forEach(s => { g.fillStyle = s.col === '#ffffff' ? `rgba(255,255,255,${s.life})` : `rgba(246,200,110,${s.life})`;
+    g.beginPath(); g.arc(s.x, s.y, 1.6, 0, 6.2832); g.fill(); });
+  g.globalCompositeOperation = 'source-over';
+  if (flash > 0){ g.fillStyle = `rgba(255,214,150,${flash})`; g.fillRect(0, 0, W, H); }
+}
+
+function update(dt){
+  T += dt; T0 = st === 'intro' ? 0 : T0 + dt;
+  if (st !== 'intro' && rise < 1) rise += dt / 2.6;
+  if (st === 'hold'){
+    hold = Math.max(0, Math.min(1, hold + (holding ? .36 : -.5) * dt));
+    $('bar').style.width = hold * 100 + '%';
+    if (hold >= 1) burst();
+  }
+  if (flash > 0) flash = Math.max(0, flash - dt * .45);
+  if (st === 'burst'){ hold = Math.max(0, hold - dt * .3); flame = 0; }
+  if (st === 'final'){
+    fin += dt; spot = Math.min(1, fin / 2.5);
+    fwT -= dt; if (fwT <= 0){ firework(); fwT = .6 + Math.random() * .8; }
+  }
+  confetti.forEach(c => { c.y += c.vy * dt; c.x += Math.sin(T * 2 + c.sw) * 25 * dt; c.rot += c.vr * dt; if (c.y > H + 20) Object.assign(c, newConf(-20)); });
+  sparks.forEach(s => { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 70 * dt; s.vx *= .985; s.life -= s.dec * dt; });
+  sparks = sparks.filter(s => s.life > 0);
+}
+function frame(ts){
+  const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+  update(dt); draw(); requestAnimationFrame(frame);
+}
+reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
